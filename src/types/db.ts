@@ -10,6 +10,7 @@ export interface Reservation {
   arrival_date: string
   departure_date: string | null
   guests: number | null
+  minors: number | null // dont moins de 18 ans (exonérés de taxe de séjour)
   amount: number
   status: ReservationStatus
   message: string | null
@@ -38,7 +39,7 @@ export interface Reservation {
   consent_reglement: boolean | null
   consent_image: boolean | null
   quote_lines:
-    | { designation: string; qty: number; unitPrice: number; vatRate: number }[]
+    | { designation: string; qty: number; unitPrice: number; vatRate: number; unitPriceTtc?: number }[]
     | null
   vat_breakdown: { rate: number; ht: number; vat: number; ttc: number }[] | null
   // Contact / adresse de facturation distincts (optionnels)
@@ -231,6 +232,7 @@ export interface TarifsRow {
   linge_ttc: number
   pension_nuit_ttc: number
   maison_nuit_ttc: number
+  taxe_sejour_nuit: number
   updated_at: string
 }
 

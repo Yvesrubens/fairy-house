@@ -119,7 +119,8 @@ export interface ReservationInput {
   shuttle?: boolean
   consent_reglement?: boolean
   consent_image?: boolean
-  quote_lines?: { designation: string; qty: number; unitPrice: number; vatRate: number }[]
+  quote_lines?: { designation: string; qty: number; unitPrice: number; vatRate: number; unitPriceTtc?: number }[]
+  minors?: number
   vat_breakdown?: { rate: number; ht: number; vat: number; ttc: number }[]
 }
 
@@ -675,7 +676,7 @@ export async function getTarifs(): Promise<TarifsRow | null> {
 }
 
 export async function updateTarifs(
-  patch: Pick<TarifsRow, 'lit_nuit_ttc' | 'linge_ttc' | 'pension_nuit_ttc' | 'maison_nuit_ttc'>,
+  patch: Pick<TarifsRow, 'lit_nuit_ttc' | 'linge_ttc' | 'pension_nuit_ttc' | 'maison_nuit_ttc' | 'taxe_sejour_nuit'>,
 ): Promise<void> {
   const { error } = await supabase
     .from('tarifs')

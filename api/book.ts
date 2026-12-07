@@ -126,8 +126,8 @@ async function run(req: any, res: any) {
    try {
     const { data: ref } = await supabase.rpc('next_devis_reference')
     const reference = (ref as string) || r.reference
-    // Réservation événement : lignes + TVA multi-taux stockées à l'inscription.
-    // Sinon (tunnel séjour) : ligne unique + TVA mono-taux.
+    // Détail stocké sur la réservation (événement, ou séjour avec taxe de séjour) :
+    // lignes + TVA par taux. Anciennes réservations : ligne unique + TVA mono-taux.
     const isEvent = Array.isArray(r.quote_lines) && r.quote_lines.length > 0
     const lines = isEvent
       ? (r.quote_lines as { designation: string; qty: number; unitPrice: number }[])

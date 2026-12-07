@@ -62,6 +62,7 @@ export default function TtcLinesEditor({
             >
               <option value={10}>10 %</option>
               <option value={20}>20 %</option>
+              <option value={0}>0 % (taxe de séjour)</option>
             </select>
             <span className="text-right text-sm font-medium">{eur(l.qty * l.unitPriceTtc)}</span>
             <button
@@ -85,7 +86,7 @@ export default function TtcLinesEditor({
           + Ajouter une ligne
         </button>
         <p className="text-xs text-gray-400">
-          Prix saisis TTC. TVA : 10 % pour l'hébergement, 20 % pour l'animation / les ateliers.
+          Prix saisis TTC. TVA : 10 % pour l'hébergement, 20 % pour l'animation / les ateliers, 0 % pour la taxe de séjour (hors TVA).
         </p>
       </div>
 
@@ -94,7 +95,7 @@ export default function TtcLinesEditor({
           <span>Total HT</span>
           <span>{eur(inv.totalHt)}</span>
         </div>
-        {inv.vatBreakdown.map((g) => (
+        {inv.vatBreakdown.filter((g) => g.rate > 0).map((g) => (
           <div key={g.rate} className="flex justify-between text-gray-600">
             <span>TVA {g.rate} %</span>
             <span>{eur(g.vat)}</span>

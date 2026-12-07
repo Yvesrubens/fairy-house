@@ -41,7 +41,8 @@ export default function StepPayment({
 
   const nightsCount = nights(state.arrival, state.departure)
   const prices = usePrices()
-  const quote = computeQuote(pers, nightsCount, state.options, wholeHouse, prices)
+  const minors = Math.min(state.minors, pers)
+  const quote = computeQuote(pers, nightsCount, state.options, wholeHouse, prices, minors)
   const today = new Date().toISOString().slice(0, 10)
   const plan =
     state.paymentPlan === 'split' && canSplit(state.arrival, today)
@@ -53,6 +54,28 @@ export default function StepPayment({
 
   return (
     <div className="space-y-6">
+      {prices.taxeSejour > 0 && pers > 0 && (
+        <label className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-gray-200 p-4 text-sm text-gray-700">
+          <span className="flex-1 min-w-[200px]">
+            Dont personnes de <strong>moins de 18 ans</strong>
+            <span className="block text-xs text-gray-500">
+              Exonérées de la taxe de séjour ({prices.taxeSejour.toFixed(2)} € par adulte et par nuit).
+            </span>
+          </span>
+          <input
+            type="number"
+            min={0}
+            max={pers}
+            value={minors}
+            onChange={(e) =>
+              setState({
+                minors: Math.max(0, Math.min(pers, Math.floor(Number(e.target.value) || 0))),
+              })
+            }
+            className="w-20 rounded-lg border-2 border-gray-200 px-3 py-2 text-center outline-none focus:border-fairy-gold"
+          />
+        </label>
+      )}
       <div className="border-2 border-gray-200 rounded-xl overflow-hidden">
         <table className="w-full text-sm">
           <tbody>
@@ -60,6 +83,9 @@ export default function StepPayment({
               <tr key={line.label} className="border-b border-gray-100">
                 <td className="px-4 py-3 text-gray-700">
                   {line.label} ({line.qty} × {line.unitPrice} €)
+                  {line.vatRate === 0 && (
+                    <span className="text-xs text-gray-500"> — hors TVA</span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right font-semibold text-gray-900">
                   {line.total.toFixed(2)} €

@@ -154,6 +154,8 @@ export async function buildDevisPdf(opts: {
   if (opts.vatBreakdown && opts.vatBreakdown.length) {
     // Détail multi-TVA (événement) : une ligne par taux.
     for (const g of opts.vatBreakdown) {
+      // Taux 0 (taxe de séjour) : hors TVA, rien à ventiler.
+      if (g.rate === 0) continue
       text(`TVA ${g.rate} %`, tx, y, 10, font, GREY)
       text(eur(g.vat), cols.tot, y, 10)
       y -= 16

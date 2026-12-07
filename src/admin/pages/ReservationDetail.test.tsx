@@ -6,7 +6,7 @@ import type { Reservation } from '../../types/db'
 const base: Reservation = {
   id: '1', reference: 'FH-2026-00001', client_name: 'Alice Martin',
   client_email: 'alice@ex.fr', client_phone: '0600000000', type: 'Séjour',
-  arrival_date: '2026-08-01', departure_date: '2026-08-03', guests: 2,
+  arrival_date: '2026-08-01', departure_date: '2026-08-03', guests: 2, minors: null,
   amount: 480, status: 'pending', message: 'Merci !', event_id: null,
   mode: 'groupe', rooms: { wholeHouse: true }, beds: null,
   options: { linge: true, pension: false }, activities_requested: true,

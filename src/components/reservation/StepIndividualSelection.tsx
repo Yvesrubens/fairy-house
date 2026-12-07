@@ -32,7 +32,7 @@ export default function StepIndividualSelection({
 
   const bedCapacity = state.simpleBeds + state.doubleBeds * 2
   const nightsCount = nights(state.arrival, state.departure)
-  const liveQuote = computeQuote(bedCapacity, nightsCount, state.options, false, prices)
+  const liveQuote = computeQuote(bedCapacity, nightsCount, state.options, false, prices, state.minors)
 
   // Les lits pilotent le nombre de personnes facturées (= capacité). On garde
   // `individualGuests` synchronisé pour le devis et l'enregistrement.

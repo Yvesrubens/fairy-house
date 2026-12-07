@@ -6,7 +6,7 @@ import {
   nights,
   pricesFromRow,
   splitPlan,
-  stayTotals,
+  stayQuote,
 } from './server-pricing.js'
 
 // Comparaison JSON indépendante de l'ordre des clés (Postgres réordonne les
@@ -74,9 +74,14 @@ export async function repriceReservation(
     const n = nights(r.arrival_date, r.departure_date)
     const pers = Number(r.guests) || 0
     if (n < 1 || (!wholeHouse && pers < 1)) return { status: 'unpriceable' }
-    const t = stayTotals(pers, n, r.options, wholeHouse, pricesFromRow(tarifs))
-    totalHt = t.totalHt
-    totalTtc = t.totalTtc
+    const q = stayQuote(pers, n, r.options, wholeHouse, pricesFromRow(tarifs), Number(r.minors) || 0)
+    totalHt = q.totalHt
+    totalTtc = q.totalTtc
+    // Détail (dont la taxe de séjour) recalculé par le serveur, comme pour
+    // les événements : c'est lui qui alimente le devis virement.
+    extra = { quote_lines: q.quoteLines, vat_breakdown: q.vatBreakdown }
+    detailChanged =
+      !sameJson(r.quote_lines, q.quoteLines) || !sameJson(r.vat_breakdown, q.vatBreakdown)
   } else {
     return { status: 'unpriceable' }
   }

@@ -41,7 +41,7 @@ export default function StepGroupSelection({
 
   const pers = state.wholeHouseGuests
   const nightsCount = nights(state.arrival, state.departure)
-  const liveQuote = computeQuote(pers, nightsCount, state.options, true, prices)
+  const liveQuote = computeQuote(pers, nightsCount, state.options, true, prices, state.minors)
 
   function validateAndNext() {
     if (nights(state.arrival, state.departure) < 1) {

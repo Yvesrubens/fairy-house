@@ -32,6 +32,11 @@ const FIELDS: { key: keyof Prices; label: string; help: string }[] = [
     label: 'Maison complète — forfait par nuit',
     help: 'Privatisation, indépendante du nombre de personnes.',
   },
+  {
+    key: 'taxeSejour',
+    label: 'Taxe de séjour — par adulte et par nuit',
+    help: 'Tarif fixé par la commune / communauté de communes. Hors TVA, ajoutée en ligne séparée ; les moins de 18 ans sont exonérés. 0 = non appliquée.',
+  },
 ]
 
 export default function Tarifs() {
@@ -40,6 +45,7 @@ export default function Tarifs() {
     linge: '',
     pensionNuit: '',
     maisonNuit: '',
+    taxeSejour: '',
   })
   const [updatedAt, setUpdatedAt] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -56,6 +62,7 @@ export default function Tarifs() {
           linge: String(p.linge),
           pensionNuit: String(p.pensionNuit),
           maisonNuit: String(p.maisonNuit),
+          taxeSejour: String(p.taxeSejour),
         })
         setUpdatedAt(row?.updated_at ?? null)
       })
@@ -83,6 +90,7 @@ export default function Tarifs() {
         linge_ttc: nums.linge,
         pension_nuit_ttc: nums.pensionNuit,
         maison_nuit_ttc: nums.maisonNuit,
+        taxe_sejour_nuit: nums.taxeSejour,
       })
       invalidatePrices()
       setUpdatedAt(new Date().toISOString())
@@ -127,7 +135,7 @@ export default function Tarifs() {
                   onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
                   className="w-40 rounded-lg border px-3 py-2 outline-none focus:border-purple-500"
                 />
-                <span className="text-gray-500">€ TTC</span>
+                <span className="text-gray-500">{f.key === 'taxeSejour' ? '€' : '€ TTC'}</span>
                 {f.key === 'litNuit' && Number.isFinite(n) && (
                   <span className="text-xs text-gray-400">→ lit double : {formatEuro2(n * 2)}</span>
                 )}

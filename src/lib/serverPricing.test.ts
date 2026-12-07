@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeQuote, DEFAULT_PRICES, pricesFromRow, splitPlan } from './booking'
+import { computeQuote, DEFAULT_PRICES, pricesFromRow, splitPlan, storedQuote } from './booking'
 import { computeEventQuote } from './eventPricing'
 import * as server from '../../api/_lib/server-pricing'
 
@@ -15,13 +15,19 @@ describe('recalcul serveur = calcul du site', () => {
     const rows = [
       null,
       { lit_nuit_ttc: 55, linge_ttc: '10', pension_nuit_ttc: 25, maison_nuit_ttc: 800 },
+      { lit_nuit_ttc: 55, taxe_sejour_nuit: '1.10' },
       { lit_nuit_ttc: 'abc', linge_ttc: -3 },
     ]
     for (const r of rows) expect(server.pricesFromRow(r)).toEqual(pricesFromRow(r))
   })
 
   it('mêmes totaux pour les séjours (individuel, maison complète, options, tarifs custom)', () => {
-    const priceSets = [DEFAULT_PRICES, { litNuit: 55, linge: 10, pensionNuit: 25, maisonNuit: 800 }]
+    const priceSets = [
+      DEFAULT_PRICES,
+      { litNuit: 55, linge: 10, pensionNuit: 25, maisonNuit: 800, taxeSejour: 0 },
+      { litNuit: 50, linge: 8, pensionNuit: 20, maisonNuit: 700, taxeSejour: 1.1 },
+      { litNuit: 47.5, linge: 8, pensionNuit: 20, maisonNuit: 700, taxeSejour: 0.88 },
+    ]
     const cases: [number, number, { linge: boolean; pension: boolean }, boolean][] = [
       [1, 2, { linge: false, pension: false }, false],
       [3, 4, { linge: true, pension: true }, false],
@@ -31,9 +37,17 @@ describe('recalcul serveur = calcul du site', () => {
     ]
     for (const prices of priceSets) {
       for (const [pers, n, opts, whole] of cases) {
-        const site = computeQuote(pers, n, opts, whole, prices)
-        const srv = server.stayTotals(pers, n, opts, whole, prices)
-        expect(srv).toEqual({ totalHt: site.totalHt, totalTtc: site.totalTtc })
+        for (const minors of [0, 1, 99]) {
+          const site = computeQuote(pers, n, opts, whole, prices, minors)
+          const srv = server.stayQuote(pers, n, opts, whole, prices, minors)
+          const stored = storedQuote(site)
+          expect({ totalHt: srv.totalHt, totalTtc: srv.totalTtc }).toEqual({
+            totalHt: site.totalHt,
+            totalTtc: site.totalTtc,
+          })
+          expect(srv.quoteLines).toEqual(stored.quoteLines)
+          expect(srv.vatBreakdown).toEqual(stored.vatBreakdown)
+        }
       }
     }
   })

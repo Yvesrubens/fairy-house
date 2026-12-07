@@ -17,6 +17,7 @@ const base: Reservation = {
   arrival_date: '2026-06-03',
   departure_date: '2026-06-05',
   guests: 2,
+  minors: null,
   amount: 100,
   status: 'confirmed',
   message: null,

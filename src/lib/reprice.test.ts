@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { repriceReservation } from '../../api/_lib/reprice'
-import { computeQuote } from './booking'
+import { computeQuote, DEFAULT_PRICES, storedQuote } from './booking'
 
 // Base simulée : tables en mémoire + journal des mises à jour.
 function fakeDb(tables: Record<string, Record<string, unknown>[]>) {
@@ -53,6 +53,8 @@ describe('repriceReservation', () => {
     amount: honest.totalTtc,
     total_ttc: honest.totalTtc,
     total_ht: honest.totalHt,
+    quote_lines: storedQuote(honest).quoteLines,
+    vat_breakdown: storedQuote(honest).vatBreakdown,
   }
 
   it('séjour au bon prix : aucune correction', async () => {
@@ -60,6 +62,23 @@ describe('repriceReservation', () => {
     const res = await repriceReservation(db, stay)
     expect(res).toMatchObject({ status: 'ok', corrected: false })
     expect(updates).toHaveLength(0)
+  })
+
+  it('séjour enregistré sans détail (ancienne réservation) : détail complété', async () => {
+    const { db, updates } = fakeDb({ tarifs: [tarifs] })
+    const res = await repriceReservation(db, { ...stay, quote_lines: null, vat_breakdown: null })
+    expect(res).toMatchObject({ status: 'ok', corrected: true })
+    expect(updates[0].patch).toMatchObject({ amount: honest.totalTtc, quote_lines: stay.quote_lines })
+  })
+
+  it('taxe de séjour : appliquée par adulte et par nuit, mineurs exonérés', async () => {
+    const { db, updates } = fakeDb({ tarifs: [{ ...tarifs, taxe_sejour_nuit: 1.1 }] })
+    // 2 pers dont 1 mineur, 3 nuits : 316 + 3 × 1,10 = 319,30
+    const res = await repriceReservation(db, { ...stay, minors: 1 })
+    expect(res).toMatchObject({ status: 'ok', corrected: true })
+    expect(updates[0].patch).toMatchObject({ amount: 319.3, total_ttc: 319.3 })
+    const expected = storedQuote(computeQuote(2, 3, { linge: true, pension: false }, false, { ...DEFAULT_PRICES, taxeSejour: 1.1 }, 1))
+    expect(updates[0].patch.quote_lines).toEqual(expected.quoteLines)
   })
 
   it('séjour au prix falsifié : corrigé au tarif serveur', async () => {

@@ -7,7 +7,7 @@ export interface TtcLine {
   designation: string
   qty: number
   unitPriceTtc: number
-  vatRate: number // 10 ou 20
+  vatRate: number // 10 ou 20 (0 : taxe de séjour, hors TVA)
 }
 
 export interface StoredLine {
@@ -28,10 +28,16 @@ export interface InvoiceTotals {
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 const round4 = (v: number) => Math.round(v * 10000) / 10000
+// Taux de TVA d'une ligne : 0 est un taux valide (taxe de séjour, hors TVA) ;
+// seule une valeur absente / invalide retombe sur 20 %.
+const rateOf = (v: unknown) => {
+  const n = Number(v)
+  return v == null || v === '' || !Number.isFinite(n) || n < 0 ? 20 : n
+}
 
 export function computeInvoice(input: TtcLine[]): InvoiceTotals {
   const lines: StoredLine[] = input.map((l) => {
-    const rate = Number(l.vatRate) || 20
+    const rate = rateOf(l.vatRate)
     const ttc = Number(l.unitPriceTtc) || 0
     return {
       designation: String(l.designation || ''),

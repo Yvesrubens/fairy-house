@@ -10,6 +10,7 @@ export interface BookingState {
   doubleBeds: number // individuel (0..1)
   individualGuests: number // individuel (nombre de personnes)
   customGuests: number // sur-mesure (nombre de personnes souhaité)
+  minors: number // dont moins de 18 ans (exonérés de taxe de séjour)
   arrival: string
   departure: string
   options: { linge: boolean; pension: boolean }

@@ -36,6 +36,9 @@ export interface Prices {
   linge: number // par personne (forfait séjour)
   pensionNuit: number // par personne et par nuit
   maisonNuit: number // forfait maison complète, par nuit
+  // Taxe de séjour : par adulte (18 ans et plus) et par nuit, hors TVA.
+  // 0 = non appliquée.
+  taxeSejour: number
 }
 
 export const DEFAULT_PRICES: Prices = {
@@ -43,6 +46,7 @@ export const DEFAULT_PRICES: Prices = {
   linge: LINGE_PER_PERSON_TTC,
   pensionNuit: PENSION_PER_PERSON_NIGHT_TTC,
   maisonNuit: WHOLE_HOUSE_NIGHT_TTC,
+  taxeSejour: 0,
 }
 
 /**
@@ -50,7 +54,7 @@ export const DEFAULT_PRICES: Prices = {
  * invalide retombe sur le tarif par défaut (le tunnel reste toujours chiffrable).
  */
 export function pricesFromRow(
-  row: Partial<Record<'lit_nuit_ttc' | 'linge_ttc' | 'pension_nuit_ttc' | 'maison_nuit_ttc', unknown>> | null | undefined,
+  row: Partial<Record<'lit_nuit_ttc' | 'linge_ttc' | 'pension_nuit_ttc' | 'maison_nuit_ttc' | 'taxe_sejour_nuit', unknown>> | null | undefined,
 ): Prices {
   const pick = (v: unknown, d: number) => {
     const n = Number(v)
@@ -61,6 +65,7 @@ export function pricesFromRow(
     linge: pick(row?.linge_ttc, DEFAULT_PRICES.linge),
     pensionNuit: pick(row?.pension_nuit_ttc, DEFAULT_PRICES.pensionNuit),
     maisonNuit: pick(row?.maison_nuit_ttc, DEFAULT_PRICES.maisonNuit),
+    taxeSejour: pick(row?.taxe_sejour_nuit, DEFAULT_PRICES.taxeSejour),
   }
 }
 
@@ -74,6 +79,9 @@ export interface QuoteLine {
   qty: number
   unitPrice: number
   total: number
+  vatRate: number // 10, ou 0 pour la taxe de séjour (hors TVA)
+  unitTtc: number
+  totalTtc: number
 }
 
 export interface Quote {
@@ -81,6 +89,14 @@ export interface Quote {
   totalHt: number
   vat: number
   totalTtc: number
+  taxeSejour: number // montant de la taxe de séjour (inclus dans totalTtc)
+}
+
+export const TAXE_SEJOUR_LABEL = 'Taxe de séjour'
+
+/** Nombre de personnes soumises à la taxe de séjour (adultes). */
+export function taxablePersons(pers: number, minors: number): number {
+  return Math.max(0, Math.floor(pers) - Math.max(0, Math.floor(minors || 0)))
 }
 
 function round2(n: number): number {
@@ -115,18 +131,23 @@ export function computeQuote(
   opts: Options,
   wholeHouse = false,
   prices: Prices = DEFAULT_PRICES,
+  minors = 0,
 ): Quote {
   const lines: QuoteLine[] = []
   let totalTtc = 0
 
-  function addLine(label: string, qty: number, unitTtc: number) {
+  function addLine(label: string, qty: number, unitTtc: number, rate = VAT_RATE) {
     const lineTtc = round2(unitTtc * qty)
     totalTtc = round2(totalTtc + lineTtc)
+    const ht = (v: number) => (rate === 0 ? round2(v) : htFromTtc(v))
     lines.push({
       label,
       qty,
-      unitPrice: htFromTtc(unitTtc),
-      total: htFromTtc(lineTtc),
+      unitPrice: ht(unitTtc),
+      total: ht(lineTtc),
+      vatRate: rate,
+      unitTtc: round2(unitTtc),
+      totalTtc: lineTtc,
     })
   }
 
@@ -142,10 +163,43 @@ export function computeQuote(
   if (opts.pension) {
     addLine('Pension complète', pers * nightsCount, prices.pensionNuit)
   }
+  // Taxe de séjour : par adulte et par nuit, non soumise à la TVA.
+  const adults = taxablePersons(pers, minors)
+  let taxeSejour = 0
+  if (prices.taxeSejour > 0 && adults > 0 && nightsCount > 0) {
+    addLine(TAXE_SEJOUR_LABEL, adults * nightsCount, prices.taxeSejour, 0)
+    taxeSejour = lines[lines.length - 1].totalTtc
+  }
 
   const totalHt = round2(lines.reduce((s, l) => s + l.total, 0))
   const vat = round2(totalTtc - totalHt)
-  return { lines, totalHt, vat, totalTtc }
+  return { lines, totalHt, vat, totalTtc, taxeSejour }
+}
+
+/**
+ * Détail enregistré sur la réservation (quote_lines / vat_breakdown), repris
+ * tel quel par le devis virement et le pré-remplissage des devis/factures.
+ */
+export function storedQuote(q: Quote): {
+  quoteLines: { designation: string; qty: number; unitPrice: number; vatRate: number; unitPriceTtc: number }[]
+  vatBreakdown: { rate: number; ht: number; vat: number; ttc: number }[]
+} {
+  const quoteLines = q.lines.map((l) => ({
+    designation: l.label,
+    qty: l.qty,
+    unitPrice: l.vatRate === 0 ? l.unitTtc : Math.round((l.unitTtc / (1 + l.vatRate / 100)) * 10000) / 10000,
+    vatRate: l.vatRate,
+    unitPriceTtc: l.unitTtc,
+  }))
+  const byRate = new Map<number, { rate: number; ht: number; vat: number; ttc: number }>()
+  for (const l of q.lines) {
+    const g = byRate.get(l.vatRate) ?? { rate: l.vatRate, ht: 0, vat: 0, ttc: 0 }
+    g.ht = round2(g.ht + l.total)
+    g.ttc = round2(g.ttc + l.totalTtc)
+    g.vat = round2(g.ttc - g.ht)
+    byRate.set(l.vatRate, g)
+  }
+  return { quoteLines, vatBreakdown: [...byRate.values()].sort((a, b) => b.rate - a.rate) }
 }
 
 function addDays(iso: string, days: number): string {

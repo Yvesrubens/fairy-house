@@ -19,10 +19,16 @@ export interface StoredLine {
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 const round4 = (v: number) => Math.round(v * 10000) / 10000
+// Taux de TVA d'une ligne : 0 est un taux valide (taxe de séjour, hors TVA) ;
+// seule une valeur absente / invalide retombe sur 20 %.
+const rateOf = (v: unknown) => {
+  const n = Number(v)
+  return v == null || v === '' || !Number.isFinite(n) || n < 0 ? 20 : n
+}
 
 export function computeInvoice(input: TtcLine[]) {
   const lines: StoredLine[] = input.map((l) => {
-    const rate = Number(l.vatRate) || 20
+    const rate = rateOf(l.vatRate)
     const ttc = Number(l.unitPriceTtc) || 0
     return {
       designation: String(l.designation || ''),
@@ -42,10 +48,10 @@ export function computeInvoice(input: TtcLine[]) {
 export function totalsFromStored(
   lines: { qty: number; unitPrice: number; vatRate?: number; unitPriceTtc?: number }[],
 ) {
-  const rates = [...new Set(lines.map((l) => l.vatRate || 20))].sort((a, b) => a - b)
+  const rates = [...new Set(lines.map((l) => rateOf(l.vatRate)))].sort((a, b) => a - b)
   const groups = rates
     .map((rate) => {
-      const ls = lines.filter((l) => (l.vatRate || 20) === rate)
+      const ls = lines.filter((l) => rateOf(l.vatRate) === rate)
       const allTtc = ls.every((l) => typeof l.unitPriceTtc === 'number')
       let ht: number
       let ttc: number

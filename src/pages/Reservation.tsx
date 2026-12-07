@@ -18,6 +18,7 @@ import {
   minIndividualDate,
   nights,
   splitPlan,
+  storedQuote,
 } from '../lib/booking'
 import { usePrices } from '../lib/usePrices'
 
@@ -30,6 +31,7 @@ const INITIAL_STATE: BookingState = {
   doubleBeds: 0,
   individualGuests: 1,
   customGuests: 1,
+  minors: 0,
   arrival: '',
   departure: '',
   options: { linge: false, pension: false },
@@ -123,7 +125,9 @@ export default function Reservation() {
       return
     }
     const n = nights(state.arrival, state.departure)
-    const quote = computeQuote(pers, n, state.options, state.wholeHouse, prices)
+    const minors = Math.min(state.minors, pers)
+    const quote = computeQuote(pers, n, state.options, state.wholeHouse, prices, minors)
+    const detail = storedQuote(quote)
     const today = new Date().toISOString().slice(0, 10)
     const split =
       state.paymentPlan === 'split' && canSplit(state.arrival, today)
@@ -162,6 +166,7 @@ export default function Reservation() {
         arrival_date: state.arrival,
         departure_date: state.departure || undefined,
         guests: pers,
+        minors,
         message: state.message || undefined,
         mode: state.mode ?? undefined,
         rooms: state.wholeHouse ? { wholeHouse: true } : state.rooms,
@@ -177,6 +182,8 @@ export default function Reservation() {
         total_ht: quote.totalHt,
         vat_rate: 10,
         total_ttc: quote.totalTtc,
+        quote_lines: detail.quoteLines,
+        vat_breakdown: detail.vatBreakdown,
         deposit_amount: split?.deposit,
         balance_amount: split?.balance,
         balance_due_date: split?.balanceDueDate,

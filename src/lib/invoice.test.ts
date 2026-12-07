@@ -24,6 +24,17 @@ describe('computeInvoice (saisie en TTC)', () => {
     expect(inv.lines[0].unitPrice).toBeCloseTo(208.3333, 4)
   })
 
+  it('accepte le taux 0 (taxe de séjour, hors TVA)', () => {
+    const inv = computeInvoice([
+      { designation: 'Séjour', qty: 1, unitPriceTtc: 400, vatRate: 10 },
+      { designation: 'Taxe de séjour', qty: 6, unitPriceTtc: 1.1, vatRate: 0 },
+    ])
+    expect(inv.lines[1].vatRate).toBe(0)
+    expect(inv.lines[1].unitPrice).toBe(1.1)
+    expect(inv.totalTtc).toBe(406.6)
+    expect(inv.totalHt).toBe(370.24)
+    expect(inv.mainRate).toBe(10)
+  })
   it('gère plusieurs taux (animation 20 % + hébergement 10 %)', () => {
     const inv = computeInvoice([
       { designation: 'Animation', qty: 1, unitPriceTtc: 300, vatRate: 20 },

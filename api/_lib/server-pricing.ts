@@ -15,15 +15,16 @@ export interface Prices {
   linge: number
   pensionNuit: number
   maisonNuit: number
+  taxeSejour: number
 }
 
 // Doit rester identique à DEFAULT_PRICES (src/lib/booking.ts).
-export const DEFAULT_PRICES: Prices = { litNuit: 50, linge: 8, pensionNuit: 20, maisonNuit: 700 }
+export const DEFAULT_PRICES: Prices = { litNuit: 50, linge: 8, pensionNuit: 20, maisonNuit: 700, taxeSejour: 0 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 export function pricesFromRow(
-  row: Partial<Record<'lit_nuit_ttc' | 'linge_ttc' | 'pension_nuit_ttc' | 'maison_nuit_ttc', unknown>> | null | undefined,
+  row: Partial<Record<'lit_nuit_ttc' | 'linge_ttc' | 'pension_nuit_ttc' | 'maison_nuit_ttc' | 'taxe_sejour_nuit', unknown>> | null | undefined,
 ): Prices {
   const pick = (v: unknown, d: number) => {
     const n = Number(v)
@@ -34,6 +35,7 @@ export function pricesFromRow(
     linge: pick(row?.linge_ttc, DEFAULT_PRICES.linge),
     pensionNuit: pick(row?.pension_nuit_ttc, DEFAULT_PRICES.pensionNuit),
     maisonNuit: pick(row?.maison_nuit_ttc, DEFAULT_PRICES.maisonNuit),
+    taxeSejour: pick(row?.taxe_sejour_nuit, DEFAULT_PRICES.taxeSejour),
   }
 }
 
@@ -50,27 +52,74 @@ export interface Totals {
   totalTtc: number
 }
 
-/** Miroir de computeQuote (tarifs TTC, HT recalculé ligne par ligne). */
+export interface StayQuote extends Totals {
+  quoteLines: { designation: string; qty: number; unitPrice: number; vatRate: number; unitPriceTtc: number }[]
+  vatBreakdown: { rate: number; ht: number; vat: number; ttc: number }[]
+}
+
+/**
+ * Miroir de computeQuote + storedQuote (tarifs TTC, HT recalculé ligne par
+ * ligne ; taxe de séjour par adulte et par nuit, hors TVA).
+ */
+export function stayQuote(
+  pers: number,
+  nightsCount: number,
+  opts: { linge?: boolean; pension?: boolean } | null | undefined,
+  wholeHouse: boolean,
+  prices: Prices,
+  minors = 0,
+): StayQuote {
+  const lines: { label: string; qty: number; unitTtc: number; rate: number; ht: number; ttc: number }[] = []
+  const add = (label: string, qty: number, unitTtc: number, rate = VAT_RATE) => {
+    const ttc = round2(unitTtc * qty)
+    const ht = rate === 0 ? ttc : round2(ttc / (1 + rate / 100))
+    lines.push({ label, qty, unitTtc: round2(unitTtc), rate, ht, ttc })
+  }
+  if (wholeHouse) add('Maison complète (forfait)', nightsCount, prices.maisonNuit)
+  else add('Séjour (nuitées)', pers * nightsCount, prices.litNuit)
+  if (opts?.linge) add('Linge de maison', pers, prices.linge)
+  if (opts?.pension) add('Pension complète', pers * nightsCount, prices.pensionNuit)
+  const adults = Math.max(0, Math.floor(pers) - Math.max(0, Math.floor(Number(minors) || 0)))
+  if (prices.taxeSejour > 0 && adults > 0 && nightsCount > 0) {
+    add('Taxe de séjour', adults * nightsCount, prices.taxeSejour, 0)
+  }
+
+  let totalTtc = 0
+  let totalHt = 0
+  const byRate = new Map<number, { rate: number; ht: number; vat: number; ttc: number }>()
+  for (const l of lines) {
+    totalTtc = round2(totalTtc + l.ttc)
+    totalHt = round2(totalHt + l.ht)
+    const g = byRate.get(l.rate) ?? { rate: l.rate, ht: 0, vat: 0, ttc: 0 }
+    g.ht = round2(g.ht + l.ht)
+    g.ttc = round2(g.ttc + l.ttc)
+    g.vat = round2(g.ttc - g.ht)
+    byRate.set(l.rate, g)
+  }
+  return {
+    totalHt,
+    totalTtc,
+    quoteLines: lines.map((l) => ({
+      designation: l.label,
+      qty: l.qty,
+      unitPrice: l.rate === 0 ? l.unitTtc : Math.round((l.unitTtc / (1 + l.rate / 100)) * 10000) / 10000,
+      vatRate: l.rate,
+      unitPriceTtc: l.unitTtc,
+    })),
+    vatBreakdown: [...byRate.values()].sort((a, b) => b.rate - a.rate),
+  }
+}
+
 export function stayTotals(
   pers: number,
   nightsCount: number,
   opts: { linge?: boolean; pension?: boolean } | null | undefined,
   wholeHouse: boolean,
   prices: Prices,
+  minors = 0,
 ): Totals {
-  const ht = (ttc: number) => round2(ttc / (1 + VAT_RATE / 100))
-  let totalTtc = 0
-  let totalHt = 0
-  const add = (qty: number, unitTtc: number) => {
-    const lineTtc = round2(unitTtc * qty)
-    totalTtc = round2(totalTtc + lineTtc)
-    totalHt = round2(totalHt + ht(lineTtc))
-  }
-  if (wholeHouse) add(nightsCount, prices.maisonNuit)
-  else add(pers * nightsCount, prices.litNuit)
-  if (opts?.linge) add(pers, prices.linge)
-  if (opts?.pension) add(pers * nightsCount, prices.pensionNuit)
-  return { totalHt, totalTtc }
+  const q = stayQuote(pers, nightsCount, opts, wholeHouse, prices, minors)
+  return { totalHt: q.totalHt, totalTtc: q.totalTtc }
 }
 
 export interface EventPriceRow {
