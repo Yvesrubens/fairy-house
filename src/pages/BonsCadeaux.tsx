@@ -225,7 +225,9 @@ export default function BonsCadeaux() {
                       type="button"
                       onClick={() => setKind(k)}
                       className={`rounded-full px-4 py-2.5 font-semibold transition-colors ${
-                        kind === k ? 'bg-white text-gray-900 shadow' : 'text-gray-500 hover:text-gray-800'
+                        kind === k
+                          ? 'bg-gradient-to-r from-fairy-gold to-fairy-gold-light text-black shadow'
+                          : 'text-gray-500 hover:text-gray-800'
                       }`}
                     >
                       {label}
