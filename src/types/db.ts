@@ -62,7 +62,8 @@ export interface EventRow {
   event_end_date: string | null
   category: string | null
   location: string | null
-  image_url: string | null
+  image_url: string | null // vignette (cartes)
+  banner_image_url: string | null // bandeau de la page événement (facultatif)
   capacity: number | null
   published: boolean
   // Réservation interne (formulaire du site) ou externe (lien partenaire)

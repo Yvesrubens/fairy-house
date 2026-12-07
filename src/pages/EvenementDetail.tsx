@@ -79,9 +79,9 @@ export default function EvenementDetail() {
         {/* HERO */}
         <section className="relative h-[60vh] flex items-center justify-center overflow-hidden">
           <div className="absolute inset-0">
-            {event.image_url ? (
+            {event.banner_image_url || event.image_url ? (
               <img
-                src={event.image_url}
+                src={event.banner_image_url || event.image_url || ''}
                 alt={event.title}
                 className="w-full h-full object-cover"
               />

@@ -86,6 +86,7 @@ describe('stats', () => {
       external_url: null,
       partner_name: null,
       image_url: null,
+      banner_image_url: null,
       capacity: null,
       published: true,
       event_price_ttc: null,

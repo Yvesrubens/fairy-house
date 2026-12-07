@@ -142,8 +142,17 @@ export default function EventForm({
         />
       </div>
       <ImageUpload
+        label="Vignette (cartes des événements)"
+        help="Format paysage, 1200 × 700 px conseillé (JPG, moins de 500 Ko). Sujet centré : les bords peuvent être légèrement rognés."
         value={row.image_url ?? null}
         onChange={(url) => set('image_url', url)}
+      />
+      <ImageUpload
+        label="Bandeau (en-tête de la page de l'événement) — facultatif"
+        help="Format panoramique, 1920 × 800 px conseillé (JPG, moins de 800 Ko). Gardez l'essentiel au centre : sur mobile, les côtés sont rognés, et un voile sombre est appliqué sous le titre. Sans bandeau, la vignette est utilisée."
+        value={row.banner_image_url ?? null}
+        onChange={(url) => set('banner_image_url', url)}
+        onClear={() => set('banner_image_url', null)}
       />
       <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
         <input
