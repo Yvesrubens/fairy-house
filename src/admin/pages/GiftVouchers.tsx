@@ -158,7 +158,10 @@ export default function GiftVouchers() {
                       <div className="font-medium text-gray-800">{v.buyer_name}</div>
                       <div className="text-gray-500">{v.recipient_name ? `→ ${v.recipient_name}` : v.buyer_email}</div>
                     </td>
-                    <td className="px-6 py-4 text-gray-700">{formatEuro2(v.amount)}</td>
+                    <td className="px-6 py-4 text-gray-700">
+                      {formatEuro2(v.amount)}
+                      {v.event_title && <div className="text-xs text-purple-600">{v.event_title}</div>}
+                    </td>
                     <td className="px-6 py-4 font-semibold text-gray-900">{formatEuro2(v.balance)}</td>
                     <td className="px-6 py-4 text-gray-700">{v.expires_at ? formatDate(v.expires_at) : '—'}</td>
                     <td className="px-6 py-4">
@@ -313,6 +316,12 @@ function VoucherDetail({
           <dd className="text-gray-800">{voucher.buyer_name} · {voucher.buyer_email}</dd>
           <dt className="text-gray-500">Bénéficiaire</dt>
           <dd className="text-gray-800">{voucher.recipient_name || '—'}</dd>
+          {voucher.event_title && (
+            <>
+              <dt className="text-gray-500">Événement offert</dt>
+              <dd className="text-gray-800">{voucher.event_title}</dd>
+            </>
+          )}
           <dt className="text-gray-500">Acheté le</dt>
           <dd className="text-gray-800">{voucher.paid_at ? formatDate(voucher.paid_at) : 'paiement non finalisé'}</dd>
           {voucher.message && (

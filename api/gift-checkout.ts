@@ -4,6 +4,7 @@
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
 import { GIFT_MAX, GIFT_MIN, newGiftCode, parseGiftAmount } from './_lib/gift.js'
+import { eventQuote } from './_lib/server-pricing.js'
 
 const SUPABASE_URL = process.env.SUPABASE_URL as string
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY as string
@@ -23,11 +24,55 @@ export default async function handler(req: any, res: any) {
     return
   }
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 
-  const amount = parseGiftAmount(body.amount)
-  if (amount == null) {
-    res.status(400).json({ error: `Le montant doit être un nombre entier entre ${GIFT_MIN} et ${GIFT_MAX} €.` })
-    return
+  // Bon « événement » : le montant est fixé par le serveur d'après la
+  // configuration de l'événement (jamais le montant envoyé par le navigateur).
+  let amount: number | null
+  let eventId: string | null = null
+  let eventTitle: string | null = null
+  if (body.eventId) {
+    const { data: ev } = await supabase
+      .from('events')
+      .select(
+        'id,title,event_date,published,reservation_type,event_price_ttc,accommodation_tente_ttc,accommodation_chambre_ttc,shuttle_enabled,shuttle_price_ttc',
+      )
+      .eq('id', String(body.eventId))
+      .maybeSingle()
+    const today = new Date().toISOString().slice(0, 10)
+    if (
+      !ev ||
+      !ev.published ||
+      ev.reservation_type === 'externe' ||
+      !ev.event_date ||
+      String(ev.event_date).slice(0, 10) < today
+    ) {
+      res.status(400).json({ error: 'Cet événement n’est pas disponible en bon cadeau.' })
+      return
+    }
+    const acc = ['tente', 'chambre'].includes(body.accommodation) ? String(body.accommodation) : 'aucun'
+    const accPrice =
+      acc === 'tente' ? ev.accommodation_tente_ttc : acc === 'chambre' ? ev.accommodation_chambre_ttc : 0
+    if (acc !== 'aucun' && !(Number(accPrice) > 0)) {
+      res.status(400).json({ error: 'Cet hébergement n’est pas proposé pour cet événement.' })
+      return
+    }
+    const q = eventQuote(ev, { accommodation: acc, shuttle: false })
+    if (!(q.totalTtc > 0)) {
+      res.status(400).json({ error: 'Cet événement n’a pas de tarif en ligne.' })
+      return
+    }
+    amount = q.totalTtc
+    eventId = ev.id
+    eventTitle =
+      ev.title +
+      (acc === 'tente' ? ' (hébergement en tente)' : acc === 'chambre' ? ' (chambre partagée)' : '')
+  } else {
+    amount = parseGiftAmount(body.amount)
+    if (amount == null) {
+      res.status(400).json({ error: `Le montant doit être un nombre entier entre ${GIFT_MIN} et ${GIFT_MAX} €.` })
+      return
+    }
   }
   const buyerName = clean(body.buyerName, 80)
   const buyerEmail = clean(body.buyerEmail, 160).toLowerCase()
@@ -49,8 +94,6 @@ export default async function handler(req: any, res: any) {
     return
   }
 
-  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-
   // Numéro unique (nouvel essai en cas de collision, très improbable).
   let voucher: { id: string; code: string } | null = null
   for (let i = 0; i < 5 && !voucher; i++) {
@@ -65,6 +108,7 @@ export default async function handler(req: any, res: any) {
         recipient_name: recipientName || null,
         message: message || null,
         status: 'pending',
+        ...(eventId ? { event_id: eventId, event_title: eventTitle } : {}),
       })
       .select('id, code')
       .single()
@@ -88,9 +132,11 @@ export default async function handler(req: any, res: any) {
         quantity: 1,
         price_data: {
           currency: 'eur',
-          unit_amount: amount * 100,
+          unit_amount: Math.round(amount * 100),
           product_data: {
-            name: `Bon cadeau Fairy House — ${amount} €`,
+            name: eventTitle
+              ? `Bon cadeau Fairy House — ${eventTitle}`.slice(0, 250)
+              : `Bon cadeau Fairy House — ${amount} €`,
             description: recipientName ? `Pour ${recipientName}` : undefined,
           },
         },

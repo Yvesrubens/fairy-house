@@ -24,6 +24,7 @@ export interface GiftVoucherData {
   recipient_name: string | null
   message: string | null
   expires_at: string
+  event_title?: string | null // bon « événement »
 }
 
 const CREAM = rgb(0.99, 0.97, 0.93)
@@ -128,8 +129,19 @@ export async function buildGiftPdf(
     y -= 8
   }
 
-  // Montant : juste sous le message, sans descendre sur le numéro du bon.
-  center(euros(v.amount), Math.max(240, y - 46), 48, sansBold, GOLD)
+  if (v.event_title) {
+    // Bon « événement » : l'expérience offerte, puis sa valeur.
+    center('Pour vivre', y - 6, 12, serif, GREY)
+    let ey = y - 30
+    for (const l of wrap(v.event_title, serifItalic, 20, width - 150, 2)) {
+      center(l, ey, 20, serifItalic, BROWN)
+      ey -= 24
+    }
+    center(`Valeur : ${euros(v.amount)}`, Math.max(232, ey - 8), 16, sansBold, GOLD)
+  } else {
+    // Montant : juste sous le message, sans descendre sur le numéro du bon.
+    center(euros(v.amount), Math.max(240, y - 46), 48, sansBold, GOLD)
+  }
 
   // Numéro + validité
   center(`N° du bon : ${v.code}`, 200, 14, sansBold, BROWN)
@@ -167,6 +179,7 @@ export function giftBuyerEmail(v: GiftVoucherData) {
       <p style="line-height:1.6;color:#333">Merci pour votre achat ! ✨ Vous trouverez ci-joint votre bon cadeau${pour}, prêt à être offert.</p>
       <table style="width:100%;border-collapse:collapse;margin:18px 0;font-size:14px">
         <tr><td style="padding:5px 0;color:#666">Numéro du bon</td><td style="padding:5px 0;font-weight:600;text-align:right">${esc(v.code)}</td></tr>
+        ${v.event_title ? `<tr><td style="padding:5px 0;color:#666">Événement</td><td style="padding:5px 0;font-weight:600;text-align:right">${esc(v.event_title)}</td></tr>` : ''}
         <tr><td style="padding:5px 0;color:#666">Montant</td><td style="padding:5px 0;font-weight:600;text-align:right">${euros(v.amount)}</td></tr>
         <tr><td style="padding:5px 0;color:#666">Valable jusqu'au</td><td style="padding:5px 0;font-weight:600;text-align:right">${fmtDateFr(v.expires_at)}</td></tr>
       </table>
@@ -175,7 +188,7 @@ export function giftBuyerEmail(v: GiftVoucherData) {
       <p style="margin-top:24px;color:#333">Belle journée,<br/><strong>Aurélie — Fairy House</strong></p>
     </div>
   </div>`
-  const text = `Bonjour,\n\nMerci pour votre achat ! Votre bon cadeau${v.recipient_name ? ` pour ${v.recipient_name}` : ''} est en pièce jointe.\n\nNuméro : ${v.code}\nMontant : ${euros(v.amount)}\nValable jusqu'au : ${fmtDateFr(v.expires_at)}\n\nPour l'utiliser, le ou la bénéficiaire nous contacte avec ce numéro (séjours, stages, événements ; en une ou plusieurs fois).\nAurélie — 06 71 39 88 07 · contact@fairyhousecollectif.com`
+  const text = `Bonjour,\n\nMerci pour votre achat ! Votre bon cadeau${v.recipient_name ? ` pour ${v.recipient_name}` : ''} est en pièce jointe.\n\nNuméro : ${v.code}${v.event_title ? `\nÉvénement : ${v.event_title}` : ''}\nMontant : ${euros(v.amount)}\nValable jusqu'au : ${fmtDateFr(v.expires_at)}\n\nPour l'utiliser, le ou la bénéficiaire nous contacte avec ce numéro (séjours, stages, événements ; en une ou plusieurs fois).\nAurélie — 06 71 39 88 07 · contact@fairyhousecollectif.com`
   return { subject: 'Votre bon cadeau Fairy House', html, text }
 }
 
@@ -184,6 +197,7 @@ export function giftAdminEmail(v: GiftVoucherData & { buyer_email: string }) {
   const html = `<p>Nouveau bon cadeau vendu sur le site :</p>
   <ul>
     <li>Numéro : <strong>${esc(v.code)}</strong></li>
+    ${v.event_title ? `<li>Événement : ${esc(v.event_title)}</li>` : ''}
     <li>Montant : ${euros(v.amount)}</li>
     <li>Acheteur : ${esc(v.buyer_name)} (${esc(v.buyer_email)})</li>
     ${v.recipient_name ? `<li>Bénéficiaire : ${esc(v.recipient_name)}</li>` : ''}

@@ -141,7 +141,9 @@ export async function createReservation(
 
 /** Achat d'un bon cadeau : crée le bon et la session Stripe, renvoie l'URL. */
 export async function createGiftCheckout(input: {
-  amount: number
+  amount?: number
+  eventId?: string
+  accommodation?: 'tente' | 'chambre' | 'aucun'
   buyerName: string
   buyerEmail: string
   recipientName?: string

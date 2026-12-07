@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { createGiftCheckout } from '../lib/api'
-import { formatEuro2 } from '../lib/format'
+import { createGiftCheckout, listPublishedEvents } from '../lib/api'
+import { formatDate, formatEuro2 } from '../lib/format'
+import { computeEventQuote } from '../lib/eventPricing'
+import type { EventRow } from '../types/db'
 import { GIFT_MAX, GIFT_MIN } from '../../api/_lib/gift-core'
 
 // Bons cadeaux : présentation + achat en ligne (Stripe). Le bon PDF numéroté
@@ -13,7 +15,41 @@ const PRESETS = [50, 100, 150, 200, 300]
 const field =
   'w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-fairy-gold focus:outline-none transition-colors'
 
+type Acc = 'aucun' | 'tente' | 'chambre'
+
+/** Événements offrables : publiés, à venir, inscription sur le site, avec un tarif. */
+function giftableEvents(events: EventRow[], today: string): EventRow[] {
+  return events.filter(
+    (e) =>
+      e.reservation_type !== 'externe' &&
+      !!e.event_date &&
+      e.event_date.slice(0, 10) >= today &&
+      ((e.event_price_ttc ?? 0) > 0 ||
+        (e.accommodation_tente_ttc ?? 0) > 0 ||
+        (e.accommodation_chambre_ttc ?? 0) > 0),
+  )
+}
+
+/** Prix d'un bon « événement » (même calcul que l'inscription, sans navette). */
+function eventGiftPrice(e: EventRow, acc: Acc): number {
+  return computeEventQuote(
+    {
+      eventPriceTtc: e.event_price_ttc ?? 0,
+      tenteTtc: e.accommodation_tente_ttc ?? 0,
+      chambreTtc: e.accommodation_chambre_ttc ?? 0,
+      shuttleEnabled: false,
+      shuttlePriceTtc: 0,
+      splitEnabled: false,
+    },
+    { accommodation: acc, shuttle: false },
+  ).totalTtc
+}
+
 export default function BonsCadeaux() {
+  const [kind, setKind] = useState<'montant' | 'evenement'>('montant')
+  const [events, setEvents] = useState<EventRow[]>([])
+  const [eventId, setEventId] = useState('')
+  const [acc, setAcc] = useState<Acc>('aucun')
   const [preset, setPreset] = useState<number | 'autre'>(100)
   const [custom, setCustom] = useState('')
   const [buyerName, setBuyerName] = useState('')
@@ -30,15 +66,44 @@ export default function BonsCadeaux() {
     if (new URLSearchParams(window.location.search).get('paid') === '1') setPaid(true)
   }, [])
 
-  const amount = preset === 'autre' ? Number(custom) : preset
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    listPublishedEvents()
+      .then((evs) => setEvents(giftableEvents(evs, today)))
+      .catch(() => setEvents([]))
+  }, [])
+
+  const selectedEvent = events.find((e) => e.id === eventId) ?? null
+  const accOptions: { key: Acc; label: string; price: number }[] = selectedEvent
+    ? [
+        { key: 'aucun' as Acc, label: 'Sans hébergement', price: 0 },
+        { key: 'tente' as Acc, label: 'Avec hébergement en tente', price: selectedEvent.accommodation_tente_ttc ?? 0 },
+        { key: 'chambre' as Acc, label: 'Avec chambre partagée', price: selectedEvent.accommodation_chambre_ttc ?? 0 },
+      ].filter((o) => o.key === 'aucun' || o.price > 0)
+    : []
+
+  const amount =
+    kind === 'evenement'
+      ? selectedEvent
+        ? eventGiftPrice(selectedEvent, acc)
+        : 0
+      : preset === 'autre'
+        ? Number(custom)
+        : preset
   const amountValid =
-    Number.isInteger(amount) && amount >= GIFT_MIN && amount <= GIFT_MAX
+    kind === 'evenement'
+      ? !!selectedEvent && amount > 0
+      : Number.isInteger(amount) && amount >= GIFT_MIN && amount <= GIFT_MAX
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError('')
     if (!amountValid) {
-      setError(`Choisissez un montant en euros entiers, entre ${GIFT_MIN} et ${GIFT_MAX} €.`)
+      setError(
+        kind === 'evenement'
+          ? 'Choisissez l’événement à offrir.'
+          : `Choisissez un montant en euros entiers, entre ${GIFT_MIN} et ${GIFT_MAX} €.`,
+      )
       return
     }
     if (!cgv) {
@@ -49,7 +114,9 @@ export default function BonsCadeaux() {
     try {
       const origin = window.location.origin
       const { url } = await createGiftCheckout({
-        amount,
+        ...(kind === 'evenement' && selectedEvent
+          ? { eventId: selectedEvent.id, accommodation: acc }
+          : { amount }),
         buyerName,
         buyerEmail,
         recipientName: recipientName || undefined,
@@ -145,6 +212,81 @@ export default function BonsCadeaux() {
                 <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
               )}
 
+              {events.length > 0 && (
+                <div className="grid grid-cols-2 gap-2 rounded-full bg-gray-100 p-1">
+                  {(
+                    [
+                      ['montant', 'Un montant'],
+                      ['evenement', 'Un événement'],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setKind(k)}
+                      className={`rounded-full px-4 py-2.5 font-semibold transition-colors ${
+                        kind === k ? 'bg-white text-gray-900 shadow' : 'text-gray-500 hover:text-gray-800'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {kind === 'evenement' && events.length > 0 && (
+                <div className="space-y-4">
+                  <label className="block text-sm font-semibold text-gray-700">
+                    Événement à offrir
+                    <select
+                      value={eventId}
+                      onChange={(e) => {
+                        setEventId(e.target.value)
+                        setAcc('aucun')
+                      }}
+                      className={`${field} mt-2 font-normal bg-white`}
+                    >
+                      <option value="">— Choisir un événement —</option>
+                      {events.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.title}
+                          {e.event_date ? ` — ${formatDate(e.event_date)}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedEvent && accOptions.length > 1 && (
+                    <div>
+                      <p className="block text-sm font-semibold text-gray-700 mb-2">Hébergement</p>
+                      <div className="flex flex-wrap gap-2">
+                        {accOptions.map((o) => (
+                          <button
+                            key={o.key}
+                            type="button"
+                            onClick={() => setAcc(o.key)}
+                            className={`px-4 py-2.5 rounded-full border-2 text-sm font-semibold transition-colors ${
+                              acc === o.key
+                                ? 'border-fairy-gold bg-fairy-gold/15 text-gray-900'
+                                : 'border-gray-200 text-gray-700 hover:border-fairy-gold'
+                            }`}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {selectedEvent && (
+                    <p className="rounded-xl bg-fairy-gold/10 px-4 py-3 text-sm text-gray-700">
+                      Valeur du bon : <strong>{formatEuro2(amount)}</strong> — l’inscription
+                      {acc !== 'aucun' ? ' et l’hébergement' : ''} pour une personne. Le nom de
+                      l’événement est imprimé sur le bon.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {kind === 'montant' && (
               <div>
                 <p className="block text-sm font-semibold text-gray-700 mb-2">Montant du bon</p>
                 <div className="flex flex-wrap gap-2">
@@ -190,6 +332,7 @@ export default function BonsCadeaux() {
                   </div>
                 )}
               </div>
+              )}
 
               <div className="grid md:grid-cols-2 gap-4">
                 <label className="block text-sm font-semibold text-gray-700">

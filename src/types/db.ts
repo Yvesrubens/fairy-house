@@ -209,6 +209,8 @@ export interface GiftVoucher {
   buyer_email: string
   recipient_name: string | null
   message: string | null
+  event_id: string | null
+  event_title: string | null // bon « événement » (figé à l'achat)
   status: 'pending' | 'active' | 'cancelled'
   paid_at: string | null
   expires_at: string | null
