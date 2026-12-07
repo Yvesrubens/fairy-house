@@ -220,9 +220,10 @@ export default function Reservations({ scope }: { scope: ReservationScope }) {
         <DevisForm
           reservation={devisFor}
           onCancel={() => setDevisFor(null)}
-          onSent={(ref) => {
+          onDone={async (msg) => {
             setDevisFor(null)
-            setNotice(`Devis ${ref} envoyé au client.`)
+            setNotice(msg)
+            await reload()
           }}
         />
       )}
@@ -230,9 +231,10 @@ export default function Reservations({ scope }: { scope: ReservationScope }) {
         <FactureForm
           reservation={factureFor}
           onCancel={() => setFactureFor(null)}
-          onSent={(ref) => {
+          onDone={async (msg) => {
             setFactureFor(null)
-            setNotice(`Facture ${ref} envoyée au client.`)
+            setNotice(msg)
+            await reload()
           }}
         />
       )}

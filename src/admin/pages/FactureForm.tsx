@@ -1,225 +1,96 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { supabase } from '../../lib/supabase'
-import { formatDate } from '../../lib/format'
-import { openPdfBase64 } from '../../lib/pdf'
-import { computeInvoice } from '../../lib/invoice'
+import { callDocApi } from '../../lib/docsApi'
+import { downloadPdfBase64, openPdfBase64 } from '../../lib/pdf'
 import type { TtcLine } from '../../lib/invoice'
-import type { Reservation } from '../../types/db'
+import type { FactureRow, Reservation } from '../../types/db'
+import TtcLinesEditor, { DocActionBar } from '../components/TtcLinesEditor'
+import { ttcLinesFromReservation, ttcLinesFromStored } from '../docLines'
 
-// Émission d'une facture (Q2). Lignes éditables SAISIES EN TTC, avec un taux de
-// TVA par ligne (10 % hébergement / 20 % animation) ; le HT est recalculé pour
-// le PDF. Envoi au client via /api/send-facture (PDF « FACTURE » en pièce jointe).
-
-type Line = TtcLine
-
-function nights(r: Reservation): number {
-  if (!r.departure_date) return 1
-  const a = new Date(r.arrival_date).getTime()
-  const b = new Date(r.departure_date).getTime()
-  return Math.max(1, Math.round((b - a) / 86400000))
-}
+// Facture sur une réservation : prix saisis en TTC (TVA par ligne), brouillon
+// enregistrable et reprenable, finalisation par téléchargement (sans e-mail)
+// ou envoi. À la finalisation, le total devient le montant de la réservation.
 
 export default function FactureForm({
   reservation,
-  onSent,
+  draft,
+  onDone,
   onCancel,
 }: {
   reservation: Reservation
-  onSent: (ref: string) => void
+  draft?: FactureRow | null
+  onDone: (message: string) => void
   onCancel: () => void
 }) {
-  const n = nights(reservation)
-  // Taux par défaut : 20 % pour un événement (animation), 10 % pour un séjour.
-  const defaultRate = reservation.event_id ? 20 : 10
-  const totalTtcResa = Number(reservation.total_ttc ?? reservation.amount) || 0
-  const [lines, setLines] = useState<Line[]>([
-    {
-      designation: `${reservation.type} — séjour du ${formatDate(
-        reservation.arrival_date,
-      )}${reservation.departure_date ? ' au ' + formatDate(reservation.departure_date) : ''}`,
-      qty: n,
-      unitPriceTtc: totalTtcResa > 0 ? Math.round((totalTtcResa / n) * 100) / 100 : 0,
-      vatRate: defaultRate,
-    },
-  ])
-  const [dueDays, setDueDays] = useState(30)
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [previewing, setPreviewing] = useState(false)
+  const [factureId, setFactureId] = useState<string | undefined>(draft?.id)
+  const [lines, setLines] = useState<TtcLine[]>(() =>
+    draft
+      ? ttcLinesFromStored(draft.lines, reservation.event_id ? 20 : 10)
+      : ttcLinesFromReservation(reservation),
+  )
+  const [dueDays, setDueDays] = useState(draft?.due_days ?? 30)
+  const [note, setNote] = useState(draft?.note ?? '')
+  const [running, setRunning] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
 
-  function setLine(i: number, patch: Partial<Line>) {
-    setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)))
-  }
-  function addLine() {
-    setLines((prev) => [
-      ...prev,
-      { designation: '', qty: 1, unitPriceTtc: 0, vatRate: defaultRate },
-    ])
-  }
-  function removeLine(i: number) {
-    setLines((prev) => prev.filter((_, idx) => idx !== i))
-  }
-
-  const inv = computeInvoice(lines)
-  const eur = (v: number) =>
-    v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
-
-  async function run(isPreview: boolean, win?: Window | null) {
+  async function onAction(action: 'preview' | 'save' | 'download' | 'send') {
     setError('')
-    if (isPreview) setPreviewing(true)
-    else setBusy(true)
+    setInfo('')
+    if (action === 'send' && !confirm(`Finaliser la facture et l'envoyer à ${reservation.billing_email || reservation.client_email} ?`)) return
+    const win = action === 'preview' ? window.open('', '_blank') : null
+    setRunning(action)
     try {
-      const { data } = await supabase.auth.getSession()
-      const token = data.session?.access_token
-      const res = await fetch('/api/send-facture', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          reservationId: reservation.id,
-          lines,
-          dueDays,
-          note: note || undefined,
-          preview: isPreview,
-        }),
+      const r = await callDocApi('/api/factures', {
+        action,
+        factureId,
+        reservationId: reservation.id,
+        lines,
+        dueDays,
+        note: note || undefined,
       })
-      const body = await res.json().catch(() => ({}))
-      if (!res.ok)
-        throw new Error(body.error || 'Échec de la génération de la facture')
-      if (isPreview) openPdfBase64(body.pdf, win)
-      else onSent(body.reference)
+      if (action === 'preview' && r.pdf) openPdfBase64(r.pdf, win)
+      if (action === 'save') {
+        setFactureId(r.id)
+        setInfo('Brouillon enregistré. Retrouvez-le dans Admin → Factures.')
+      }
+      const warn = r.warning ? ` ${r.warning}` : ''
+      if (action === 'download' && r.pdf) {
+        downloadPdfBase64(r.pdf, r.reference || 'facture')
+        onDone(`Facture ${r.reference} finalisée et téléchargée. Le montant de la réservation a été mis à jour.${warn}`)
+      }
+      if (action === 'send') {
+        onDone(`Facture ${r.reference} envoyée au client. Le montant de la réservation a été mis à jour.${warn}`)
+      }
     } catch (err) {
       if (win) win.close()
       setError((err as Error).message)
     } finally {
-      setBusy(false)
-      setPreviewing(false)
+      setRunning(null)
     }
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    run(false)
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-6">
-      <form
-        onSubmit={submit}
-        className="w-full max-w-3xl rounded-2xl bg-white p-8 shadow-xl"
-      >
+      <div className="w-full max-w-3xl rounded-2xl bg-white p-8 shadow-xl">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-gray-900">
-            Générer une facture — {reservation.client_name}
+            {factureId ? 'Brouillon de facture' : 'Générer une facture'} — {reservation.client_name}
           </h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="text-gray-400 hover:text-gray-600"
-          >
+          <button type="button" onClick={onCancel} className="text-gray-400 hover:text-gray-600">
             ✕
           </button>
         </div>
         <p className="mt-1 text-sm text-gray-500">
-          Réservation {reservation.reference} · {reservation.client_email}
+          Réservation {reservation.reference} · {reservation.billing_email || reservation.client_email}
         </p>
 
-        {error && (
-          <p className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-600">
-            {error}
-          </p>
-        )}
+        {error && <p className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
+        {info && <p className="mt-4 rounded bg-green-50 px-3 py-2 text-sm text-green-700">{info}</p>}
 
-        {/* Lignes */}
-        <div className="mt-6 space-y-3">
-          <div className="grid grid-cols-[1fr_70px_100px_70px_100px_32px] gap-2 text-xs font-medium uppercase text-gray-400">
-            <span>Désignation</span>
-            <span>Qté</span>
-            <span>PU TTC</span>
-            <span>TVA</span>
-            <span className="text-right">Total TTC</span>
-            <span />
-          </div>
-          {lines.map((l, i) => (
-            <div
-              key={i}
-              className="grid grid-cols-[1fr_70px_100px_70px_100px_32px] items-center gap-2"
-            >
-              <input
-                value={l.designation}
-                onChange={(e) => setLine(i, { designation: e.target.value })}
-                required
-                className="rounded-lg border px-3 py-2 text-sm outline-none focus:border-purple-500"
-              />
-              <input
-                type="number"
-                min={0}
-                step="0.5"
-                value={l.qty}
-                onChange={(e) => setLine(i, { qty: Number(e.target.value) })}
-                className="rounded-lg border px-2 py-2 text-sm outline-none focus:border-purple-500"
-              />
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={l.unitPriceTtc}
-                onChange={(e) => setLine(i, { unitPriceTtc: Number(e.target.value) })}
-                className="rounded-lg border px-2 py-2 text-sm outline-none focus:border-purple-500"
-              />
-              <select
-                value={l.vatRate}
-                onChange={(e) => setLine(i, { vatRate: Number(e.target.value) })}
-                className="rounded-lg border px-1 py-2 text-sm outline-none focus:border-purple-500"
-              >
-                <option value={10}>10 %</option>
-                <option value={20}>20 %</option>
-              </select>
-              <span className="text-right text-sm font-medium">
-                {eur(l.qty * l.unitPriceTtc)}
-              </span>
-              <button
-                type="button"
-                onClick={() => removeLine(i)}
-                className="text-gray-400 hover:text-rose-500"
-                aria-label="Supprimer la ligne"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={addLine}
-            className="text-sm font-medium text-purple-600 hover:text-purple-700"
-          >
-            + Ajouter une ligne
-          </button>
+        <div className="mt-6">
+          <TtcLinesEditor lines={lines} onChange={setLines} defaultRate={reservation.event_id ? 20 : 10} />
         </div>
 
-        {/* Totaux */}
-        <div className="mt-6 ml-auto w-64 space-y-1 text-sm">
-          <div className="flex justify-between text-gray-600">
-            <span>Total HT</span>
-            <span>{eur(inv.totalHt)}</span>
-          </div>
-          {inv.vatBreakdown.map((g) => (
-            <div key={g.rate} className="flex justify-between text-gray-600">
-              <span>TVA {g.rate} %</span>
-              <span>{eur(g.vat)}</span>
-            </div>
-          ))}
-          <div className="flex justify-between rounded-lg bg-purple-50 px-3 py-2 font-bold text-purple-700">
-            <span>Total TTC</span>
-            <span>{eur(inv.totalTtc)}</span>
-          </div>
-        </div>
-
-        {/* Options */}
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium text-gray-700">
             Échéance de paiement (jours)
@@ -241,30 +112,8 @@ export default function FactureForm({
           </label>
         </div>
 
-        <div className="mt-8 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => run(true, window.open('', '_blank'))}
-            disabled={previewing || busy}
-            className="rounded-lg border border-purple-300 px-6 py-2.5 text-sm font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-60"
-          >
-            {previewing ? 'Génération…' : 'Prévisualiser le PDF'}
-          </button>
-          <button
-            disabled={busy || previewing}
-            className="rounded-lg bg-purple-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-purple-700 disabled:opacity-60"
-          >
-            {busy ? 'Envoi…' : 'Générer et envoyer la facture'}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-lg border px-6 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
-          >
-            Annuler
-          </button>
-        </div>
-      </form>
+        <DocActionBar running={running} onAction={onAction} onCancel={onCancel} canSend />
+      </div>
     </div>
   )
 }

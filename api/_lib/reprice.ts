@@ -43,6 +43,10 @@ export async function repriceReservation(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   r: any,
 ): Promise<RepriceResult> {
+  // Montant fixé par un devis / une facture finalisé : il fait foi, on ne le
+  // recalcule pas d'après les tarifs.
+  if (r.price_override) return { status: 'ok', r, corrected: false }
+
   let totalHt: number
   let totalTtc: number
   let extra: Record<string, unknown> = {}

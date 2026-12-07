@@ -137,6 +137,13 @@ describe('repriceReservation', () => {
     expect(updates[0].patch.total_ttc).toBe(390)
   })
 
+  it('montant fixé par un devis : jamais remplacé par le tarif', async () => {
+    const { db, updates } = fakeDb({ tarifs: [tarifs] })
+    const res = await repriceReservation(db, { ...stay, amount: 1496, total_ttc: 1496, price_override: true })
+    expect(res).toMatchObject({ status: 'ok', corrected: false })
+    expect(updates).toHaveLength(0)
+  })
+
   it('séjour sur mesure : non recalculable, laissé tel quel', async () => {
     const { db, updates } = fakeDb({})
     const res = await repriceReservation(db, { id: 'r3', mode: 'sur-mesure', amount: 0 })

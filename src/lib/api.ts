@@ -4,6 +4,7 @@ import type {
   BedBlock,
   EventRow,
   EventCategory,
+  DevisRow,
   Faq,
   FacturePayment,
   FactureRow,
@@ -556,6 +557,21 @@ export async function listAdmins(): Promise<
     .select('id,email,full_name')
     .order('created_at')
   return unwrap(data, error)
+}
+
+// ------------------------------------------------------- Admin: devis
+export async function listDevis(): Promise<DevisRow[]> {
+  const { data, error } = await supabase
+    .from('devis')
+    .select('*')
+    .order('created_at', { ascending: false })
+  return unwrap(data, error) as DevisRow[]
+}
+
+export async function getReservation(id: string): Promise<Reservation | null> {
+  const { data, error } = await supabase.from('reservations').select('*').eq('id', id).maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as Reservation | null) ?? null
 }
 
 // ------------------------------------------------------- Admin: factures

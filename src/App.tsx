@@ -31,6 +31,7 @@ import Articles from './admin/pages/Articles'
 import IntervenantsAdmin from './admin/pages/Intervenants'
 import FaqAdmin from './admin/pages/Faq'
 import TarifsAdmin from './admin/pages/Tarifs'
+import DevisAdmin from './admin/pages/Devis'
 import GiftVouchersAdmin from './admin/pages/GiftVouchers'
 import Messages from './admin/pages/Messages'
 import BedBlocks from './admin/pages/BedBlocks'
@@ -99,6 +100,7 @@ export default function App() {
           <Route path="intervenants" element={<IntervenantsAdmin />} />
           <Route path="faq" element={<FaqAdmin />} />
           <Route path="tarifs" element={<TarifsAdmin />} />
+          <Route path="devis" element={<DevisAdmin />} />
           <Route path="bons-cadeaux" element={<GiftVouchersAdmin />} />
           <Route path="messages" element={<Messages />} />
           <Route path="blocage-lits" element={<BedBlocks />} />

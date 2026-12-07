@@ -164,18 +164,32 @@ export interface EventCategory {
   created_at: string
 }
 
+export type DocLine = {
+  designation: string
+  qty: number
+  unitPrice: number
+  vatRate?: number
+  unitPriceTtc?: number
+}
+
 export interface FactureRow {
   id: string
-  reference: string
+  // null tant que la facture est un brouillon (numéro attribué à la finalisation)
+  reference: string | null
+  status: 'draft' | 'final'
   reservation_id: string | null
   client_name: string | null
   client_email: string | null
   client_address: string | null
-  lines: { designation: string; qty: number; unitPrice: number; vatRate?: number; unitPriceTtc?: number }[]
+  lines: DocLine[]
   total_ht: number
   vat_rate: number
   total_ttc: number
   issued_at: string | null
+  due_days: number | null
+  note: string | null
+  draft_payment: { method: PaymentMethod; paid_at: string } | null
+  sent_at: string | null
   created_at: string
   // event_id de la réservation liée (rempli par listFactures) : permet de
   // dispatcher les factures d'événements et celles de séjours.
@@ -217,6 +231,26 @@ export interface TarifsRow {
   pension_nuit_ttc: number
   maison_nuit_ttc: number
   updated_at: string
+}
+
+export interface DevisRow {
+  id: string
+  // null tant que le devis est un brouillon (numéro attribué à la finalisation)
+  reference: string | null
+  status: 'draft' | 'final'
+  reservation_id: string | null
+  client_name: string | null
+  client_email: string | null
+  lines: DocLine[]
+  total_ht: number
+  total_ttc: number
+  validity_days: number
+  note: string | null
+  sent_at: string | null
+  downloaded_at: string | null
+  finalized_at: string | null
+  updated_at: string
+  created_at: string
 }
 
 export type PaymentMethod = 'especes' | 'virement' | 'cb' | 'cheque' | 'autre'

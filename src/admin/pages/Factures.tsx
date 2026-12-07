@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
-import { listFactures, updateFacture } from '../../lib/api'
+import { getReservation, listFactures, updateFacture } from '../../lib/api'
+import { callDocApi } from '../../lib/docsApi'
 import { formatDate, formatEuro2, toCSV } from '../../lib/format'
 import { openPdfBase64 } from '../../lib/pdf'
 import { computeInvoice, lineTtc, paymentStatus } from '../../lib/invoice'
 import FacturePayments from './FacturePayments'
 import ManualFactureForm from './ManualFactureForm'
+import FactureForm from './FactureForm'
 import type { TtcLine } from '../../lib/invoice'
-import type { FactureRow } from '../../types/db'
+import type { FactureRow, Reservation } from '../../types/db'
 
 type Line = TtcLine
 
@@ -22,6 +24,9 @@ export default function Factures() {
   const [viewing, setViewing] = useState<string | null>(null)
   const [paying, setPaying] = useState<FactureRow | null>(null)
   const [creating, setCreating] = useState(false)
+  // Reprise d'un brouillon (facture manuelle ou liée à une réservation).
+  const [resuming, setResuming] = useState<{ facture: FactureRow; reservation: Reservation | null } | null>(null)
+  const [acting, setActing] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [payFilter, setPayFilter] = useState<'all' | 'a_regler' | 'payee'>('all')
   // Dispatch séjour / événement : une facture d'événement pointe vers une
@@ -68,7 +73,7 @@ export default function Factures() {
   }
 
   function buildRows() {
-    return filtered.map((f) => ({
+    return filtered.filter((f) => f.status !== 'draft').map((f) => ({
       reference: f.reference,
       client: f.client_name ?? '',
       email: f.client_email ?? '',
@@ -122,6 +127,51 @@ export default function Factures() {
     }
   }
 
+  async function resumeDraft(f: FactureRow) {
+    try {
+      const reservation = f.reservation_id ? await getReservation(f.reservation_id) : null
+      if (f.reservation_id && !reservation) throw new Error('Réservation liée introuvable.')
+      setResuming({ facture: f, reservation })
+    } catch (e) {
+      alert((e as Error).message)
+    }
+  }
+
+  async function deleteDraft(f: FactureRow) {
+    if (!confirm('Supprimer ce brouillon de facture ?')) return
+    setActing(f.id)
+    try {
+      await callDocApi('/api/factures', { action: 'delete', factureId: f.id })
+      setNotice('Brouillon supprimé.')
+      await load()
+    } catch (e) {
+      alert((e as Error).message)
+    } finally {
+      setActing(null)
+    }
+  }
+
+  async function sendFinal(f: FactureRow) {
+    if (!confirm(`Envoyer la facture ${f.reference} à ${f.client_email} ?`)) return
+    setActing(f.id)
+    try {
+      await callDocApi('/api/factures', { action: 'send', factureId: f.id })
+      setNotice(`Facture ${f.reference} envoyée à ${f.client_email}.`)
+      await load()
+    } catch (e) {
+      alert((e as Error).message)
+    } finally {
+      setActing(null)
+    }
+  }
+
+  const onDone = async (msg: string) => {
+    setCreating(false)
+    setResuming(null)
+    setNotice(msg)
+    await load()
+  }
+
   if (loading) return <p className="text-gray-500">Chargement…</p>
   if (error)
     return <p className="rounded bg-red-50 px-3 py-2 text-red-600">{error}</p>
@@ -129,15 +179,30 @@ export default function Factures() {
   return (
     <div>
       {creating && (
-        <ManualFactureForm
-          onCancel={() => setCreating(false)}
-          onCreated={async (ref, warning) => {
-            setCreating(false)
-            setNotice(warning ? `Facture ${ref} créée. ${warning}` : `Facture ${ref} créée.`)
-            await load()
-          }}
-        />
+        <ManualFactureForm onCancel={() => setCreating(false)} onDone={onDone} />
       )}
+
+      {resuming &&
+        (resuming.reservation ? (
+          <FactureForm
+            reservation={resuming.reservation}
+            draft={resuming.facture}
+            onCancel={async () => {
+              setResuming(null)
+              await load()
+            }}
+            onDone={onDone}
+          />
+        ) : (
+          <ManualFactureForm
+            draft={resuming.facture}
+            onCancel={async () => {
+              setResuming(null)
+              await load()
+            }}
+            onDone={onDone}
+          />
+        ))}
 
       {paying && (
         <FacturePayments
@@ -254,7 +319,16 @@ export default function Factures() {
             )}
             {filtered.map((f) => (
               <tr key={f.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4 font-medium text-gray-800">{f.reference}</td>
+                <td className="px-6 py-4 font-medium text-gray-800">
+                  {f.status === 'draft' ? (
+                    <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">Brouillon</span>
+                  ) : (
+                    f.reference
+                  )}
+                  {f.status === 'final' && f.sent_at && (
+                    <div className="text-xs font-normal text-gray-400">envoyée le {formatDate(f.sent_at)}</div>
+                  )}
+                </td>
                 <td className="px-6 py-4">
                   <div className="font-medium text-gray-800">{f.client_name}</div>
                   <div className="text-gray-500">{f.client_email}</div>
@@ -264,10 +338,36 @@ export default function Factures() {
                 </td>
                 <td className="px-6 py-4 text-gray-700">{formatEuro2(f.total_ttc)}</td>
                 <td className="px-6 py-4">
-                  <PayBadge facture={f} />
+                  {f.status === 'draft' ? <span className="text-gray-400">—</span> : <PayBadge facture={f} />}
                 </td>
                 <td className="px-6 py-4">
+                  {f.status === 'draft' ? (
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        onClick={() => resumeDraft(f)}
+                        className="text-sm font-medium text-purple-600 hover:text-purple-700"
+                      >
+                        Reprendre
+                      </button>
+                      <button
+                        onClick={() => deleteDraft(f)}
+                        disabled={acting === f.id}
+                        className="text-sm font-medium text-rose-500 hover:text-rose-600 disabled:opacity-50"
+                      >
+                        Supprimer
+                      </button>
+                    </div>
+                  ) : (
                   <div className="flex flex-wrap gap-3">
+                    {f.client_email && (
+                      <button
+                        onClick={() => sendFinal(f)}
+                        disabled={acting === f.id}
+                        className="text-sm font-medium text-purple-600 hover:text-purple-700 disabled:opacity-50"
+                      >
+                        {acting === f.id ? 'Envoi…' : f.sent_at ? 'Renvoyer' : 'Envoyer'}
+                      </button>
+                    )}
                     <button
                       onClick={() => viewPdf(f, window.open('', '_blank'))}
                       disabled={viewing === f.id}
@@ -288,6 +388,7 @@ export default function Factures() {
                       Modifier
                     </button>
                   </div>
+                  )}
                 </td>
               </tr>
             ))}

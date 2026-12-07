@@ -30,6 +30,7 @@ const LINKS: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/admin/articles', label: 'Articles', icon: <DocIcon /> },
   { to: '/admin/intervenants', label: 'Intervenants', icon: <UsersIcon /> },
   { to: '/admin/faq', label: 'FAQ', icon: <DocIcon /> },
+  { to: '/admin/devis', label: 'Devis', icon: <DocIcon /> },
   { to: '/admin/factures', label: 'Factures', icon: <DocIcon /> },
   { to: '/admin/tarifs', label: 'Tarifs', icon: <EuroIcon /> },
   { to: '/admin/bons-cadeaux', label: 'Bons cadeaux', icon: <EuroIcon /> },
