@@ -5,8 +5,8 @@ const ISSUER = {
   address: '2 Le Grand Leu, 45230 La Chapelle sur Aveyron',
   email: 'contact@fairyhousecollectif.com',
   phone: '+33 6 71 39 88 07',
-  siret: process.env.FH_SIRET || 'SIREN : transmis séparément',
-  tva: process.env.FH_TVA || 'TVA en cours d’attribution',
+  siret: process.env.FH_SIRET || 'SIREN : 106 473 978',
+  tva: process.env.FH_TVA || 'TVA : FR73106473978',
 }
 const GOLD = rgb(0.78, 0.61, 0.21)
 const DARK = rgb(0.07, 0.09, 0.15)

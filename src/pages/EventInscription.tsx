@@ -505,7 +505,9 @@ export default function EventInscription() {
                     ? 'Redirection…'
                     : !isFree && paymentMethod === 'cb'
                       ? 'Payer en ligne'
-                      : 'Valider mon inscription'}
+                      : isFree
+                        ? 'Valider mon inscription'
+                        : 'M’inscrire avec obligation de paiement'}
                 </button>
               </div>
             </>

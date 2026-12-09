@@ -211,7 +211,7 @@ export default function StepPayment({
             ? 'Redirection…'
             : state.paymentMethod === 'cb'
               ? 'Payer en ligne'
-              : 'Valider ma réservation'}
+              : 'Réserver avec obligation de paiement'}
         </button>
       </div>
     </div>

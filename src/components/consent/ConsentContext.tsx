@@ -20,6 +20,10 @@ const STORAGE_KEY = 'fh-cookie-consent-v2'
 
 type Stored = ConsentCategories & { decidedAt: string }
 
+// Durée de validité du choix (recommandation CNIL : 6 mois). Passé ce délai,
+// le bandeau est de nouveau affiché pour redemander le consentement.
+export const CONSENT_MAX_AGE_DAYS = 182
+
 interface ConsentValue {
   decided: boolean
   consent: ConsentCategories
@@ -39,6 +43,9 @@ function read(): Stored | null {
     if (!raw) return null
     const v = JSON.parse(raw)
     if (v && typeof v.analytics === 'boolean' && typeof v.external === 'boolean') {
+      const age = Date.now() - Date.parse(v.decidedAt)
+      // Choix expiré (ou sans date) : on redemande.
+      if (!(age >= 0 && age < CONSENT_MAX_AGE_DAYS * 86_400_000)) return null
       return v as Stored
     }
   } catch {

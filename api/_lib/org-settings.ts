@@ -15,8 +15,8 @@ export const DEFAULT_ORG: OrgSettings = {
   contactEmail: 'contact@fairyhousecollectif.com',
   contactPhone: '+33 6 71 39 88 07',
   address: '2 Le Grand Leu, 45230 La Chapelle sur Aveyron',
-  siret: process.env.FH_SIRET || 'SIREN : transmis séparément',
-  tva: process.env.FH_TVA || 'TVA en cours d’attribution',
+  siret: process.env.FH_SIRET || 'SIREN : 106 473 978',
+  tva: process.env.FH_TVA || 'TVA : FR73106473978',
   rib: {
     iban: process.env.FH_RIB_IBAN || 'IBAN : à compléter',
     bic: process.env.FH_RIB_BIC || 'BIC : à compléter',
