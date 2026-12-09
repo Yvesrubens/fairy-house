@@ -104,9 +104,11 @@ export default function FactureForm({
           </label>
           <label className="block text-sm font-medium text-gray-700">
             Note (optionnel)
-            <input
+            <textarea
+              rows={5}
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              placeholder="Conditions, précisions, déroulé… (les retours à la ligne sont conservés)"
               className="mt-1 w-full rounded-lg border px-3 py-2 outline-none focus:border-purple-500"
             />
           </label>

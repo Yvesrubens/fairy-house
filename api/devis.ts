@@ -244,7 +244,7 @@ export default async function handler(req: any, res: any) {
         séjour à la Fairy House. Il est valable ${validityDays} jours.
       </p>
       <p style="font-size:16px"><strong>Total TTC : ${eur(Number(d.total_ttc) || 0)}</strong></p>
-      ${d.note ? `<p style="color:#555">${d.note}</p>` : ''}
+      ${d.note ? `<p style="color:#555">${String(d.note).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string).replace(/\n/g, '<br/>')}</p>` : ''}
       <p style="line-height:1.6;color:#333">
         Pour toute question : ${org.contactEmail} · ${org.contactPhone}
       </p>

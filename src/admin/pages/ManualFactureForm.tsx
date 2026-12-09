@@ -156,7 +156,13 @@ export default function ManualFactureForm({
           </label>
           <label className="block text-sm font-medium text-gray-700">
             Note (optionnel)
-            <input value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+            <textarea
+              rows={5}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Conditions, précisions… (les retours à la ligne sont conservés)"
+              className={field}
+            />
           </label>
         </div>
 

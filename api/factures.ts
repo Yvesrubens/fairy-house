@@ -253,7 +253,7 @@ export default async function handler(req: any, res: any) {
         Veuillez trouver ci-joint votre facture <strong>${reference}</strong>.
       </p>
       <p style="font-size:16px"><strong>Total TTC : ${eur(Number(f.total_ttc) || 0)}</strong></p>
-      ${f.note ? `<p style="color:#555">${f.note}</p>` : ''}
+      ${f.note ? `<p style="color:#555">${String(f.note).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string).replace(/\n/g, '<br/>')}</p>` : ''}
       <p style="line-height:1.6;color:#333">
         Pour toute question : ${org.contactEmail} · ${org.contactPhone}
       </p>

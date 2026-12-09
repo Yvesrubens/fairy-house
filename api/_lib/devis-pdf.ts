@@ -72,7 +72,8 @@ export async function buildDevisPdf(opts: {
   const isFacture = opts.docType === 'facture'
   const issuer = { ...ISSUER, ...(opts.issuer ?? {}) }
   const doc = await PDFDocument.create()
-  const page = doc.addPage([595, 842]) // A4
+  const firstPage = doc.addPage([595, 842]) // A4
+  let page = firstPage
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
   const { width } = page.getSize()
@@ -170,12 +171,36 @@ export async function buildDevisPdf(opts: {
   text('Total TTC', tx, y, 11, bold, rgb(1, 1, 1))
   text(eur(opts.totalTtc), cols.tot, y, 11, bold, rgb(1, 1, 1))
 
-  // Note
+  // Note (texte long, retours à la ligne conservés). Ce qui ne tient pas
+  // au-dessus du RIB / « Bon pour accord » continue sur une page suivante.
   y -= 50
-  if (opts.note) {
+  if (opts.note && opts.note.trim()) {
+    const noteW = width - 2 * M
+    const noteLines: string[] = []
+    for (const para of opts.note.trim().split(/\r?\n/).map((p) => safe(p))) {
+      let cur = ''
+      for (const w of para.split(/\s+/).filter(Boolean)) {
+        const next = cur ? cur + ' ' + w : w
+        if (font.widthOfTextAtSize(next, 9) > noteW && cur) {
+          noteLines.push(cur)
+          cur = w
+        } else cur = next
+      }
+      noteLines.push(cur)
+    }
+    const floor = opts.rib ? 190 : !isFacture ? 135 : 60
     text('Note :', M, y, 9, bold)
-    text(opts.note.slice(0, 90), M + 40, y, 9, font, GREY)
-    y -= 24
+    y -= 14
+    for (const l of noteLines) {
+      if (y < floor) {
+        page = doc.addPage([595, 842])
+        text(`Note (suite) — ${opts.reference}`, M, 800, 9, bold)
+        y = 780
+      }
+      if (l) text(l, M, y, 9, font, GREY)
+      y -= 12
+    }
+    page = firstPage
   }
 
   // Bon pour accord (devis uniquement ; une facture n'en a pas besoin)
@@ -192,8 +217,11 @@ export async function buildDevisPdf(opts: {
     text(`BIC : ${opts.rib.bic}`, M, 137, 9, font, GREY)
   }
 
-  // Pied
-  text(`${issuer.name} — ${issuer.address}`, M, 40, 8, font, GREY)
+  // Pied (sur chaque page)
+  for (const p of doc.getPages()) {
+    page = p
+    text(`${issuer.name} — ${issuer.address}`, M, 40, 8, font, GREY)
+  }
 
   return doc.save()
 }
